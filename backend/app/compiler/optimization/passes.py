@@ -400,21 +400,13 @@ class AlgebraicSimplificationPass(OptimizationPass):
                     if op2 == "0":
                         simplified_val = op1
 
-                # Identity: x * 1 -> x, 1 * x -> x; x * 0 preserves float type ("0.0")
+                # Identity: x * 1 -> x, 1 * x -> x
+                # (x * 0 is left to ConstantFoldingPass so float types and -0.0 sign are preserved)
                 elif op == "*":
                     if op2 == "1":
                         simplified_val = op1
                     elif op1 == "1":
                         simplified_val = op2
-                    elif op2 in ("0", "0.0") or op1 in ("0", "0.0"):
-                        is_f1 = is_numeric_constant(op1) and parse_numeric(op1)[1]
-                        is_f2 = is_numeric_constant(op2) and parse_numeric(op2)[1]
-                        if is_f1 or is_f2:
-                            simplified_val = "0.0"
-                        elif is_numeric_constant(op1) and is_numeric_constant(op2):
-                            simplified_val = "0"
-                        # If one side is a non-constant variable, do not simplify to "0"
-                        # because it may be an ashariya (float) at runtime.
 
                 # Boolean identities:
                 elif op == "&&":
