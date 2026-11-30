@@ -98,10 +98,12 @@ class IRGenerator:
 
         top_stmts = [s for s in self.program.statements if not isinstance(s, FunctionDeclaration)]
         if top_stmts:
-            self._emit(IROpcode.FUNCTION_BEGIN, label="main", line=1, column=1)
+            begin_instr = self._emit(IROpcode.FUNCTION_BEGIN, label="main", line=1, column=1)
+            begin_instr.metadata = {**(begin_instr.metadata or {}), "is_toplevel": True}
             for stmt in top_stmts:
                 self._translate_statement(stmt)
-            self._emit(IROpcode.FUNCTION_END, label="main")
+            end_instr = self._emit(IROpcode.FUNCTION_END, label="main")
+            end_instr.metadata = {**(end_instr.metadata or {}), "is_toplevel": True}
 
         return self.instructions
 

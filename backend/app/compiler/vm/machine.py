@@ -3,7 +3,7 @@
 import time
 import math
 from enum import Enum
-from typing import List, Dict, Any, Optional, Set
+from typing import List, Dict, Any, Optional, Set, Tuple
 from dataclasses import dataclass, field
 
 from app.compiler.codegen.opcode import NeuroVMOpcode
@@ -115,6 +115,7 @@ class NeuroVM:
         # Jump targets and subroutine metadata
         self.label_map: Dict[str, int] = {}
         self.func_map: Dict[str, Dict[str, Any]] = {}
+        self.toplevel_entry: Optional[Dict[str, Any]] = None
         self._index_program()
 
     def _index_program(self) -> None:
@@ -124,18 +125,22 @@ class NeuroVM:
                 self.label_map[instr.operand] = idx
 
         # Function boundaries mapping
-        open_funcs: Dict[str, int] = {}
+        open_funcs: List[Tuple[str, int, bool]] = []
         for idx, instr in enumerate(self.instructions):
             if instr.opcode == NeuroVMOpcode.FUNC_BEGIN and instr.operand:
-                open_funcs[instr.operand] = idx
+                is_top = bool(instr.metadata.get("is_toplevel"))
+                open_funcs.append((instr.operand, idx, is_top))
             elif instr.opcode == NeuroVMOpcode.FUNC_END and instr.operand:
                 fname = instr.operand
-                if fname in open_funcs:
-                    entry_idx = open_funcs.pop(fname)
-                    self.func_map[fname] = {
-                        "entry_ip": entry_idx,
-                        "end_ip": idx,
-                    }
+                for pos in range(len(open_funcs) - 1, -1, -1):
+                    if open_funcs[pos][0] == fname:
+                        _, entry_idx, is_top = open_funcs.pop(pos)
+                        info = {"entry_ip": entry_idx, "end_ip": idx}
+                        if is_top:
+                            self.toplevel_entry = info
+                        else:
+                            self.func_map[fname] = info
+                        break
 
     def run(self) -> bool:
         """Execute the bytecode program until completion, error, or step limit."""
@@ -147,20 +152,11 @@ class NeuroVM:
         self.step_count = 0
         self.return_code = None
 
-        # Determine starting instruction pointer
-        if "main" in self.func_map:
-            # If main function exists, check if there are top-level global statements before it
-            first_func_ip = min(f["entry_ip"] for f in self.func_map.values())
-            if first_func_ip > 0:
-                # Top-level global initialization statements precede the first function
-                self.ip = 0
-            else:
-                # Jump directly to main entry point
-                main_info = self.func_map["main"]
-                self.memory.enter_frame(func_name="main", return_ip=None, args=[], is_main=True)
-                self.ip = main_info["entry_ip"] + 1
+        # Run top-level script block if present; never auto-run user-defined main().
+        if self.toplevel_entry is not None:
+            self.memory.enter_frame(func_name="main", return_ip=None, args=[], is_main=True)
+            self.ip = self.toplevel_entry["entry_ip"] + 1
         else:
-            # Flat script execution without main
             self.ip = 0
 
         try:
@@ -584,13 +580,11 @@ class NeuroVM:
             self.ip += 1
             return
 
-        # Top-level execution reached a function definition without a call
-        if frame is None and fname == "main":
-            # Enter main function directly
-            self.memory.enter_frame(func_name="main", return_ip=None, args=[], is_main=True)
+        # Top-level execution reached a function definition without a call: skip user functions.
+        if frame is None and bool(instr.metadata.get("is_toplevel")):
+            self.memory.enter_frame(func_name=fname, return_ip=None, args=[], is_main=True)
             self.ip += 1
         elif frame is None and fname in self.func_map:
-            # Skip helper function definition during top-level global scan
             self.ip = self.func_map[fname]["end_ip"] + 1
         else:
             self.ip += 1

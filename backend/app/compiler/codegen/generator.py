@@ -322,13 +322,15 @@ class NeuroVMCodeGenerator:
         elif op == IROpcode.FUNCTION_BEGIN:
             target = ir.label or ir.destination or ir.operand1 or "func"
             open_functions.append(target)
-            self._emit(
+            bc_instr = self._emit(
                 NeuroVMOpcode.FUNC_BEGIN,
                 operand=target,
                 source_ir_id=ir.id,
                 line=ir.line,
                 column=ir.column,
             )
+            if ir.metadata:
+                bc_instr.metadata.update(ir.metadata)
 
         # 9. Function Exit
         elif op == IROpcode.FUNCTION_END:
@@ -390,8 +392,17 @@ class NeuroVMCodeGenerator:
 
         # 12. Return Statement
         elif op == IROpcode.RETURN:
-            if ir.operand1:
+            if ir.operand1 is not None:
                 self._load_or_push(ir.operand1, ir, comment="return value")
+            else:
+                self._emit(
+                    NeuroVMOpcode.PUSH_CONST,
+                    operand="null",
+                    source_ir_id=ir.id,
+                    line=ir.line,
+                    column=ir.column,
+                    comment="implicit khaali return value",
+                )
             self._emit(
                 NeuroVMOpcode.RETURN,
                 source_ir_id=ir.id,
