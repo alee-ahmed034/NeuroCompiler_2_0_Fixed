@@ -13,6 +13,7 @@ from app.compiler.optimization import IROptimizer, OptimizationLevel
 from app.compiler.codegen import NeuroVMCodeGenerator
 from app.compiler.interpreter import NeuroLangInterpreter
 from app.compiler.vm import NeuroVM
+from app.compiler.vm.errors import canonical_runtime_error_code
 
 LEVELS = [OptimizationLevel.O0, OptimizationLevel.O1, OptimizationLevel.O2]
 
@@ -83,3 +84,37 @@ def test_known_gaps(name):
     src, _why = KNOWN_GAPS[name]
     level = OptimizationLevel.O0 if name.endswith("_O0") else OptimizationLevel.O2
     assert vm(src, level) == interp(src)
+
+
+ERROR_CASES = {
+    "div_zero": ("dikhao(7 / 0)\n", "R4001"),
+    "floor_div_zero": ("dikhao(7 // 0)\n", "R4001"),
+    "mod_zero": ("dikhao(7 % 0)\n", "R4001"),
+    "undefined_global_at_call": ("kaam f():\n    wapas g\ndikhao(f())\nrakho g = 1\n", "R4002"),
+    "infinite_loop": ("jabtak sach:\n    guzro\n", "R4005"),
+}
+
+
+@pytest.mark.parametrize("level", LEVELS, ids=lambda l: l.value)
+@pytest.mark.parametrize("name", ERROR_CASES)
+def test_engines_agree_on_error_codes(name, level):
+    src, expected_code = ERROR_CASES[name]
+    toks, le = Lexer(src).tokenize()
+    ast, se = Parser(toks).parse()
+    sa = SemanticAnalyzer(ast)
+    sem_errs = [e for e in sa.analyze() if getattr(e, "severity", "error") == "error"]
+    assert not (le or se or sem_errs)
+
+    ires = NeuroLangInterpreter(ast, record_trace=False, max_steps=500).run()
+    assert not ires.success
+    assert ires.error_code == expected_code
+
+    raw = IRGenerator(ast, symbol_table=sa.symbol_table).generate()
+    opt = IROptimizer().optimize(raw, level=level).optimized_instructions
+    bc, cg_errs = NeuroVMCodeGenerator(opt).generate()
+    assert not cg_errs, cg_errs
+    m = NeuroVM(bc, max_steps=500)
+    m.run()
+    assert m.diagnostics, f"Expected VM diagnostic for {name} at {level.value}"
+    vm_canonical = canonical_runtime_error_code(m.diagnostics[0].code)
+    assert vm_canonical == ires.error_code == expected_code
