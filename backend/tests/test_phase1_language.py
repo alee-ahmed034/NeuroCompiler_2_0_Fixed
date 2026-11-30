@@ -380,6 +380,50 @@ def test_verify_depth_240_non_interactive_and_interactive_via_api():
     assert threading.stack_size() == 64 * 1024 * 1024
 
 
+def test_heavy_recursion_depth_240_non_interactive_and_interactive():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    body = (
+        "rakho arr: fehrist = [1, 2, 3]\n"
+        "kaam heavy(n: adad) -> adad:\n"
+        "    rakho k = ((n * 3 + 7) // 2 - 1) % 5 + (n - n)\n"
+        "    rakho v = arr[n % 3]\n"
+        "    agar n <= 0:\n"
+        "        wapas v\n"
+        "    warna_agar n % 2 == 0:\n"
+        "        wapas heavy(n - 1) + (k - k) + (v - v)\n"
+        "    warna:\n"
+        "        wapas heavy(n - 1)\n"
+    )
+
+    r1 = client.post("/api/v1/vm/execute", json={"source_code": body + "dikhao(heavy(240))\n"})
+    assert r1.status_code == 200, r1.text
+    d1 = r1.json()
+    assert d1["execution_status"] in ("completed", "limit_exceeded"), d1
+    if d1["execution_status"] == "completed":
+        assert d1["program_output"] == ["1"]
+    else:
+        assert any(e["code"] == "R4005" for e in d1["diagnostics"]["runtime_diagnostics"])
+
+    src_interactive = body + 'rakho _go = lo("go:")\ndikhao(heavy(240))\n'
+    r2 = client.post("/api/v1/vm/execute", json={"source_code": src_interactive, "interactive": True})
+    assert r2.status_code == 200, r2.text
+    d2 = r2.json()
+    assert d2["execution_status"] == "waiting_for_input", d2
+    sid = d2["session_id"]
+
+    r3 = client.post("/api/v1/vm/input", json={"session_id": sid, "value": "ok"})
+    assert r3.status_code == 200, r3.text
+    d3 = r3.json()
+    assert d3["execution_status"] in ("completed", "limit_exceeded"), d3
+    if d3["execution_status"] == "completed":
+        assert d3["program_output"] == ["go:", "1"]
+    else:
+        assert any(e["code"] == "R4005" for e in d3["diagnostics"]["runtime_diagnostics"])
+
+
 def test_verify_depth_251_gives_r4005_non_interactive_and_interactive():
     from fastapi.testclient import TestClient
     from app.main import app
