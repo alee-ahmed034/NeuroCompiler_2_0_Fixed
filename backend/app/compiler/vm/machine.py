@@ -102,6 +102,7 @@ class NeuroVM:
         self.stack: OperandStack = OperandStack()
         self.memory: MemoryManager = MemoryManager(max_call_depth=max_call_depth)
         self.output: List[str] = []
+        self._print_buffer: List[str] = []
         self.diagnostics: List[VMDiagnostic] = []
         self.status: VMStatus = VMStatus.NOT_STARTED
         self.step_count: int = 0
@@ -148,6 +149,7 @@ class NeuroVM:
         self.status = VMStatus.RUNNING
         self.diagnostics.clear()
         self.output.clear()
+        self._print_buffer.clear()
         self.trace.clear()
         self.step_count = 0
         self.return_code = None
@@ -690,5 +692,12 @@ class NeuroVM:
     def _exec_print(self, instr: BytecodeInstruction) -> None:
         val = self.stack.pop(instruction_index=instr.index, line=instr.line, column=instr.column)
         formatted_val = format_print_value(val)
-        self.output.append(formatted_val)
+        if instr.operand == "join":
+            self._print_buffer.append(formatted_val)
+        elif self._print_buffer:
+            self._print_buffer.append(formatted_val)
+            self.output.append(" ".join(self._print_buffer))
+            self._print_buffer.clear()
+        else:
+            self.output.append(formatted_val)
         self.ip += 1

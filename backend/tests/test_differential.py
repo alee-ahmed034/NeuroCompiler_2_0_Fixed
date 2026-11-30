@@ -76,6 +76,7 @@ AGREE = {
     "unary_double_neg": "rakho a = 5\ndikhao(-(-a))\ndikhao(nahi (nahi sach))\n",
     "early_return_while_nested": "kaam first_pair() -> adad:\n    rakho i = 1\n    jabtak i <= 5:\n        rakho j = 1\n        jabtak j <= 5:\n            agar i + j == 7:\n                wapas i * 10 + j\n            j += 1\n        i += 1\n    wapas 0\ndikhao(first_pair())\n",
     "main_autorun": 'kaam main():\n    dikhao("hi")\n',
+    "multi_arg_print": 'dikhao(1, 2, "x")\ndikhao()\n',
 }
 
 KNOWN_GAPS = {  # name -> (program, why the VM back end differs)
@@ -83,7 +84,6 @@ KNOWN_GAPS = {  # name -> (program, why the VM back end differs)
     "lists": ("rakho l = [10, 20]\ndikhao(l[1])\n", "list literals/indexing are emitted as text, not opcodes"),
     "builtins": ('dikhao(lambai("abcd"))\n', "VM has no builtin function table (lambai, range, ...)"),
     "for_loop": ("rakho t = 0\nhar x mein [1, 2, 3]:\n    t += x\ndikhao(t)\n", "needs lists + lambai in the VM"),
-    "multi_arg_print": ('dikhao(1, 2, "x")\n', "VM prints each argument on its own line"),
 }
 
 

@@ -416,6 +416,7 @@ class NeuroVMCodeGenerator:
                 self._load_or_push(ir.operand1, ir, comment="print argument")
             self._emit(
                 NeuroVMOpcode.PRINT,
+                operand="join" if (ir.metadata and ir.metadata.get("print_join")) else None,
                 source_ir_id=ir.id,
                 line=ir.line,
                 column=ir.column,

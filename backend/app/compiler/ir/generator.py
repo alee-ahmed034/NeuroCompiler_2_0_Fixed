@@ -132,9 +132,14 @@ class IRGenerator:
             if stmt.expression is not None:
                 self._translate_expression(stmt.expression)
         elif isinstance(stmt, PrintStatement):
-            for arg in stmt.arguments:
-                val = self._translate_expression(arg)
-                self._emit(IROpcode.PRINT, operand1=val, line=stmt.line, column=stmt.column)
+            if not stmt.arguments:
+                self._emit(IROpcode.PRINT, operand1='""', line=stmt.line, column=stmt.column)
+            else:
+                vals = [self._translate_expression(arg) for arg in stmt.arguments]
+                for i, val in enumerate(vals):
+                    p_instr = self._emit(IROpcode.PRINT, operand1=val, line=stmt.line, column=stmt.column)
+                    if i < len(vals) - 1:
+                        p_instr.metadata = {**(p_instr.metadata or {}), "print_join": True}
         elif isinstance(stmt, ReturnStatement):
             val = self._translate_expression(stmt.value) if stmt.value is not None else None
             self._emit(IROpcode.RETURN, operand1=val, line=stmt.line, column=stmt.column)
