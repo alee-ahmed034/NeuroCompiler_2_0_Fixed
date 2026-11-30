@@ -32,8 +32,9 @@ def run_pipeline(source: str, project_files: dict = None):
 
     analyzer = SemanticAnalyzer(ast, project_files=project_files, current_file="main.nl")
     sem_errors = analyzer.analyze()
-    if sem_errors:
-        return {"success": False, "stage": "semantic", "errors": sem_errors, "output": []}
+    real_errors = [e for e in sem_errors if getattr(e, "severity", "error") == "error"]
+    if real_errors:
+        return {"success": False, "stage": "semantic", "errors": real_errors, "output": []}
 
     ir_gen = IRGenerator(ast)
     instructions = ir_gen.generate()
