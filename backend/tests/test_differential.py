@@ -60,6 +60,21 @@ AGREE = {
     "floor_division": "dikhao(7 // 2)\ndikhao(-7 // 2)\n",
     "negative_modulo": "dikhao(-7 % 3)\ndikhao(7 % -3)\ndikhao(-7 % -3)\n",
     "float_times_zero": "rakho x = 2.5\ndikhao(x * 0)\ndikhao(0 * x)\ndikhao(x * 0.0)\n",
+    "string_concat": 'dikhao("hello" + " " + "world")\n',
+    "string_eq_ne": 'dikhao("abc" == "abc")\ndikhao("abc" != "def")\ndikhao("abc" == "def")\n',
+    "string_var_concat": 'rakho a = "Neuro"\nrakho b = "Lang"\nrakho c = a + b\ndikhao(c)\n',
+    "cmp_chain_logic": "rakho x = 5\ndikhao((1 < x) aur (x < 10) aur (x != 6))\n",
+    "cmp_mixed_int_float": "dikhao(3 < 3.5)\ndikhao(3.0 == 3)\ndikhao(4 >= 4.0)\n",
+    "nested_loops_break": "rakho s = 0\nrakho i = 0\njabtak i < 4:\n    rakho j = 0\n    jabtak j < 5:\n        agar j == 2:\n            roko\n        s += 1\n        j += 1\n    i += 1\ndikhao(s)\n",
+    "nested_loops_continue": "rakho s = 0\nrakho i = 0\njabtak i < 3:\n    i += 1\n    rakho j = 0\n    jabtak j < 4:\n        j += 1\n        agar j == 2:\n            agla\n        s += j\ndikhao(s)\n",
+    "nested_loops_3x4": "rakho total = 0\nrakho r = 1\njabtak r <= 3:\n    rakho c = 1\n    jabtak c <= 4:\n        total += r * c\n        c += 1\n    r += 1\ndikhao(total)\n",
+    "early_return_if": "kaam check() -> adad:\n    rakho flag = sach\n    agar flag:\n        wapas 42\n    wapas 99\ndikhao(check())\n",
+    "early_return_loop": "kaam find_first() -> adad:\n    rakho i = 1\n    jabtak i < 10:\n        agar i * i > 20:\n            wapas i\n        i += 1\n    wapas -1\ndikhao(find_first())\n",
+    "early_return_nested_if": "kaam tier() -> adad:\n    rakho score = 75\n    agar score >= 90:\n        wapas 1\n    warna_agar score >= 70:\n        wapas 2\n    warna:\n        wapas 3\ndikhao(tier())\n",
+    "bool_short_circuit_and": "rakho x = 0\ndikhao(jhoot aur (10 // x == 1))\n",
+    "bool_short_circuit_or": "rakho x = 0\ndikhao(sach ya (10 // x == 1))\n",
+    "unary_double_neg": "rakho a = 5\ndikhao(-(-a))\ndikhao(nahi (nahi sach))\n",
+    "early_return_while_nested": "kaam first_pair() -> adad:\n    rakho i = 1\n    jabtak i <= 5:\n        rakho j = 1\n        jabtak j <= 5:\n            agar i + j == 7:\n                wapas i * 10 + j\n            j += 1\n        i += 1\n    wapas 0\ndikhao(first_pair())\n",
 }
 
 KNOWN_GAPS = {  # name -> (program, why the VM back end differs)
