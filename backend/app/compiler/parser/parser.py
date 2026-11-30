@@ -936,6 +936,17 @@ class Parser:
                 line=tok.line, column=tok.column, start_offset=tok.start_offset, end_offset=tok.end_offset,
             )
 
+        if (
+            self._peek().type in (TokenType.TYPE_ADAD, TokenType.TYPE_ASHARIYA, TokenType.TYPE_MATN, TokenType.TYPE_BOOL)
+            and self._peek_offset(1).type == TokenType.LPAREN
+        ):
+            tok = self._advance()
+            self._last_binary_op = None
+            return IdentifierExpression(
+                name=tok.lexeme,
+                line=tok.line, column=tok.column, start_offset=tok.start_offset, end_offset=tok.end_offset,
+            )
+
         if self._match(TokenType.KEYWORD_LO):
             lo_tok = self._previous()
             self._last_binary_op = None

@@ -509,4 +509,19 @@ def test_verify_warnings_do_not_block_compile_and_return_warning_severity():
     assert any(s["severity"] == "warning" and s["code"] == "S3015" for s in sems)
 
 
+def test_type_keyword_cast_calls_parse_and_execute():
+    src = (
+        'rakho a: adad = adad("42")\n'
+        'rakho b: ashariya = ashariya("3.5")\n'
+        'rakho c: matn = matn(a)\n'
+        'rakho d: bool = bool(1)\n'
+        'dikhao(c, a + 1, b, d)\n'
+    )
+    ast, _, errs = _analyze(src)
+    assert not [e for e in errs if e.severity == "error"], errs
+    res = NeuroLangInterpreter(ast, record_trace=False).run()
+    assert res.success, res.error_message
+    assert res.output == ["42 43 3.5 sach"]
+
+
 
