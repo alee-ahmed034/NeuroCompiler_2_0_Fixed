@@ -123,6 +123,7 @@ def _build_execute_response(
     ir_count: int,
     elapsed_ms: float,
     waiting: bool = False,
+    semantic_warnings: Optional[List[SemanticErrorResponse]] = None,
 ) -> VMExecuteResponse:
     """Builds a uniform VMExecuteResponse for completed, failed, cancelled, or waiting sessions."""
     if waiting and session is not None and session.interpreter is not None:
@@ -145,7 +146,7 @@ def _build_execute_response(
                 return_code=None,
                 bytecode_instruction_count=ir_count,
             ),
-            diagnostics=VMPipelineDiagnostics(),
+            diagnostics=VMPipelineDiagnostics(semantic_errors=semantic_warnings or []),
             trace=[],
             final_memory=session.interpreter._serialize_env(session.interpreter.global_env),
         )
@@ -194,7 +195,10 @@ def _build_execute_response(
             return_code=0 if exec_res.success else 1,
             bytecode_instruction_count=ir_count,
         ),
-        diagnostics=VMPipelineDiagnostics(runtime_diagnostics=runtime_errs),
+        diagnostics=VMPipelineDiagnostics(
+            semantic_errors=semantic_warnings or [],
+            runtime_diagnostics=runtime_errs,
+        ),
         trace=trace_resp,
         final_memory=exec_res.final_memory,
     )
@@ -347,6 +351,20 @@ async def execute_program(request: VMExecuteRequest) -> VMExecuteResponse:
                 final_memory={},
             )
 
+        sem_warnings = [
+            SemanticErrorResponse(
+                code=de.code.value if hasattr(de.code, "value") else str(de.code),
+                message=de.message,
+                line=de.line,
+                column=de.column,
+                start_offset=de.start_offset,
+                end_offset=de.end_offset,
+                severity=de.severity,
+                context=de.context,
+            )
+            for de in semantic_errors
+        ]
+
         # Step 4: Three-Address Code (TAC) generation
         ir_generator = IRGenerator(ast, symbol_table=semantic_analyzer.symbol_table)
         raw_ir = ir_generator.generate()
@@ -381,6 +399,7 @@ async def execute_program(request: VMExecuteRequest) -> VMExecuteResponse:
                 ir_count=len(optimized_ir),
                 elapsed_ms=elapsed_ms,
                 waiting=False,
+                semantic_warnings=sem_warnings,
             )
 
         _purge_stale_sessions()
@@ -421,6 +440,11 @@ async def execute_program(request: VMExecuteRequest) -> VMExecuteResponse:
                 session.finished = True
                 session.wait_for_state_event.set()
 
+        # Windows default thread stack is 1 MB, which can overflow on deep NeuroLang recursion.
+        try:
+            threading.stack_size(64 * 1024 * 1024)
+        except (ValueError, RuntimeError):
+            pass
         thread = threading.Thread(target=_worker, daemon=True)
         thread.start()
 
@@ -702,6 +726,20 @@ async def debug_program(request: VMDebugRequest) -> VMDebugResponse:
                 ),
             )
 
+        sem_warnings = [
+            SemanticErrorResponse(
+                code=de.code.value if hasattr(de.code, "value") else str(de.code),
+                message=de.message,
+                line=de.line,
+                column=de.column,
+                start_offset=de.start_offset,
+                end_offset=de.end_offset,
+                severity=de.severity,
+                context=de.context,
+            )
+            for de in semantic_errors
+        ]
+
         # Step 4: Three-Address Code (TAC) generation
         ir_generator = IRGenerator(ast, symbol_table=semantic_analyzer.symbol_table)
         raw_ir = ir_generator.generate()
@@ -829,7 +867,10 @@ async def debug_program(request: VMDebugRequest) -> VMDebugResponse:
             snapshots=snapshots_resp,
             program_output=exec_res.output,
             output_text="\n".join(exec_res.output),
-            diagnostics=VMPipelineDiagnostics(runtime_diagnostics=runtime_errs),
+            diagnostics=VMPipelineDiagnostics(
+            semantic_errors=semantic_warnings or [],
+            runtime_diagnostics=runtime_errs,
+        ),
             stats=stats,
         )
 

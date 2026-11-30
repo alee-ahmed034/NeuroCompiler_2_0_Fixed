@@ -333,3 +333,117 @@ def test_item8_configurable_limits_and_no_python_recursion_error():
     assert "50" in (res2.error_message or "")
 
 
+# ---------------------------------------------------------------------------
+# Phase 1 Verification Tests
+# ---------------------------------------------------------------------------
+
+def test_verify_depth_240_non_interactive_and_interactive_via_api():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+
+    src_non_interactive = (
+        "kaam rec(n: adad) -> adad:\n"
+        "    agar n <= 0:\n"
+        "        wapas 0\n"
+        "    wapas rec(n - 1)\n"
+        "dikhao(rec(240))\n"
+    )
+    r1 = client.post("/api/v1/vm/execute", json={"source_code": src_non_interactive})
+    assert r1.status_code == 200, r1.text
+    d1 = r1.json()
+    assert d1["execution_status"] == "completed", d1
+    assert d1["program_output"] == ["0"]
+
+    src_interactive = (
+        "kaam rec(n: adad) -> adad:\n"
+        "    agar n <= 0:\n"
+        "        wapas 0\n"
+        "    wapas rec(n - 1)\n"
+        'rakho k = lo("go:")\n'
+        "dikhao(rec(240))\n"
+    )
+    r2 = client.post("/api/v1/vm/execute", json={"source_code": src_interactive, "interactive": True})
+    assert r2.status_code == 200, r2.text
+    d2 = r2.json()
+    assert d2["execution_status"] == "waiting_for_input", d2
+    sid = d2["session_id"]
+
+    r3 = client.post("/api/v1/vm/input", json={"session_id": sid, "value": "ok"})
+    assert r3.status_code == 200, r3.text
+    d3 = r3.json()
+    assert d3["execution_status"] == "completed", d3
+    assert d3["program_output"] == ["go:", "0"]
+
+
+@pytest.mark.parametrize("level", [OptimizationLevel.O0, OptimizationLevel.O1, OptimizationLevel.O2])
+@pytest.mark.parametrize("expr", ["7 // 0", "7 / 0"])
+def test_verify_div_by_zero_no_compiler_crash(level, expr):
+    src = f"dikhao({expr})\n"
+    res = _run_interp(src)
+    assert not res.success
+    assert res.error_code == "R4001"
+
+    m = _run_vm(src, level)
+    assert any(d.code == "R6001" for d in m.diagnostics)
+
+
+def test_verify_negative_floor_div_interpreter_folder_vm():
+    from app.compiler.optimization import IROptimizer
+    src = "dikhao(-7 // 2)\n"
+    assert _run_interp(src).output == ["-4"]
+    for level in (OptimizationLevel.O0, OptimizationLevel.O1, OptimizationLevel.O2):
+        m = _run_vm(src, level)
+        assert not m.diagnostics
+        assert m.output == ["-4"]
+
+    # Also verify constant folder directly produces -4
+    ast, sa, _ = _analyze("rakho x = -7 // 2\n")
+    raw = IRGenerator(ast, symbol_table=sa.symbol_table).generate()
+    opt = IROptimizer().optimize(raw, level=OptimizationLevel.O2).optimized_instructions
+    assert any(instr.operand1 == "-4" for instr in opt), opt
+
+
+def test_verify_call_before_global_declared_is_clean_runtime_error():
+    src = (
+        "kaam f() -> adad:\n"
+        "    wapas g\n"
+        "dikhao(f())\n"
+        "rakho g = 10\n"
+    )
+    res = _run_interp(src)
+    assert not res.success
+    assert res.error_code == "R4002"
+
+
+def test_verify_lexer_recovery_at_sign():
+    toks, errs = Lexer("@x = 5\n").tokenize()
+    assert len(errs) == 1
+    assert errs[0].lexeme == "@"
+    lexemes = [t.lexeme for t in toks if t.type == TokenType.IDENTIFIER or t.type == TokenType.INTEGER_LITERAL]
+    assert "x" in lexemes and "5" in lexemes
+
+
+def test_verify_warnings_do_not_block_compile_and_return_warning_severity():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    src = (
+        "kaam f() -> adad:\n"
+        "    wapas 1\n"
+        "    dikhao(2)\n"
+        "dikhao(f())\n"
+    )
+    r = client.post("/api/v1/vm/execute", json={"source_code": src})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["compilation_success"] is True
+    assert data["execution_status"] == "completed"
+    assert data["program_output"] == ["1"]
+    sems = data["diagnostics"]["semantic_errors"]
+    assert any(s["severity"] == "warning" and s["code"] == "S3015" for s in sems)
+
+
+
