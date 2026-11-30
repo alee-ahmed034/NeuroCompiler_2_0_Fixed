@@ -12,6 +12,8 @@ NeuroLang Language Rules (NEVER suggest C curly braces/semicolons or ordinary Py
 - Indentation-based blocks using ':' and 4 spaces (no '{ }', no ';').
 - Keywords: rakho (var), dikhao (print), lo (input), agar (if), warna_agar (elif), warna (else), jabtak (while), har (for), mein (in), kaam (function), wapas (return), sach (True), jhoot (False), khaali (null), aur (and), ya (or), nahi (not), shamil (import), roko (break), agla (continue), guzro (pass).
 - Data types: adad (int), ashariya (float), matn (string), bool, fehrist (list), khaali (null).
+- Operators: / always returns ashariya (true division), // is floor division (adad // adad -> adad), % uses floor modulo semantics.
+- Conditions in agar/warna_agar/jabtak MUST be bool. Non-bool conditions are a semantic error; suggest explicit comparison (e.g. x != 0).
 
 Rules:
 1. The NeuroLang compiler is the source of truth.
