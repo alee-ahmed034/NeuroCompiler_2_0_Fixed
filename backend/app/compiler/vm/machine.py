@@ -3,7 +3,7 @@
 import time
 import math
 from enum import Enum
-from typing import List, Dict, Any, Optional, Set, Tuple
+from typing import List, Dict, Any, Optional, Set, Tuple, Callable
 from dataclasses import dataclass, field
 
 from app.core.config import settings
@@ -78,17 +78,45 @@ def parse_literal(val: Optional[str]) -> Any:
 
 def format_print_value(val: Any) -> str:
     """Format runtime values for console output with NeuroLang conventions."""
+    if val is None:
+        return "khaali"
     if isinstance(val, bool):
         return "sach" if val else "jhoot"
+    if isinstance(val, list):
+        return "[" + ", ".join(format_print_value(v) for v in val) + "]"
     if isinstance(val, float):
         if val.is_integer():
             return f"{val:.1f}"
         return str(val)
-    return str(val)
+    try:
+        return str(val)
+    except ValueError:
+        return f"<integer with {val.bit_length()} bits: too large to print>"
 
 
 class NeuroVM:
     """Stack-based virtual machine executing NeuroVM bytecode instructions."""
+
+    MAX_RANGE_LEN = 1_000_000
+
+    BUILTIN_NAMES = {
+        "range",
+        "lambai",
+        "len",
+        "qism",
+        "qisam",
+        "adad",
+        "adad_banao",
+        "ashariya",
+        "ashariya_banao",
+        "matn",
+        "matn_banao",
+        "bool",
+        "bool_banao",
+        "jodo",
+        "shamil",
+        "lo",
+    }
 
     def __init__(
         self,
@@ -97,6 +125,8 @@ class NeuroVM:
         trace_enabled: bool = False,
         max_trace_steps: int = 1000,
         max_call_depth: Optional[int] = None,
+        inputs: Optional[List[str]] = None,
+        input_provider: Optional[Callable[[str], str]] = None,
     ):
         self.instructions: List[BytecodeInstruction] = instructions
         self.ip: int = 0
@@ -115,6 +145,9 @@ class NeuroVM:
         self.trace: List[VMTraceStep] = []
         self.return_code: Optional[Any] = None
         self.execution_time_ms: float = 0.0
+        self.inputs: List[str] = list(inputs) if inputs is not None else []
+        self._input_cursor: int = 0
+        self.input_provider: Optional[Callable[[str], str]] = input_provider
 
         # Jump targets and subroutine metadata
         self.label_map: Dict[str, int] = {}
@@ -154,6 +187,7 @@ class NeuroVM:
         self.diagnostics.clear()
         self.output.clear()
         self._print_buffer.clear()
+        self._input_cursor = 0
         self.trace.clear()
         self.step_count = 0
         self.return_code = None
@@ -629,6 +663,25 @@ class NeuroVM:
         arg_count = int(parts[1]) if len(parts) > 1 else 0
 
         if func_name not in self.func_map:
+            if func_name in self.BUILTIN_NAMES:
+                pending = self.memory.get_pending_args()
+                if len(pending) < arg_count:
+                    raise VMRuntimeError(
+                        VMDiagnostic(
+                            code=VMErrorCode.INVALID_FUNCTION_CALL.value,
+                            message=f"Built-in '{func_name}' expected {arg_count} arguments, got {len(pending)}",
+                            instruction_index=instr.index,
+                            line=instr.line,
+                            column=instr.column,
+                        )
+                    )
+                call_args = pending[-arg_count:] if arg_count > 0 else []
+                if arg_count > 0:
+                    del pending[-arg_count:]
+                result = self._exec_builtin(func_name, call_args, instr)
+                self.stack.push(result)
+                self.ip += 1
+                return
             raise VMRuntimeError(
                 VMDiagnostic(
                     code=VMErrorCode.INVALID_FUNCTION_CALL.value,
@@ -707,6 +760,94 @@ class NeuroVM:
             self.ip = len(self.instructions)
         else:
             self.ip = frame.return_ip
+
+    def _exec_builtin(self, name: str, args: List[Any], instr: BytecodeInstruction) -> Any:
+        def _err(code: str, msg: str) -> VMRuntimeError:
+            return VMRuntimeError(
+                VMDiagnostic(
+                    code=code,
+                    message=msg,
+                    instruction_index=instr.index,
+                    line=instr.line,
+                    column=instr.column,
+                    context=f"builtin:{name}",
+                )
+            )
+
+        if name == "range":
+            if not args or len(args) > 3 or not all(isinstance(a, int) and not isinstance(a, bool) for a in args):
+                raise _err("R4003", "range() takes 1 to 3 adad (integer) arguments.")
+            if len(args) == 3 and args[2] == 0:
+                raise _err("R4003", "range() step must not be zero.")
+            rng = range(*args)
+            if len(rng) > self.MAX_RANGE_LEN:
+                raise _err("R4005", f"range() too large ({len(rng)} items; limit {self.MAX_RANGE_LEN}).")
+            return list(rng)
+
+        if name in ("lambai", "len"):
+            if len(args) != 1 or not isinstance(args[0], (list, str)):
+                raise _err("R4003", "lambai() expects a fehrist (list) or matn (string).")
+            return len(args[0])
+
+        if name in ("adad", "adad_banao"):
+            try:
+                if isinstance(args[0], bool):
+                    return 1 if args[0] else 0
+                if isinstance(args[0], str) and "." in args[0]:
+                    return int(float(args[0]))
+                return int(args[0])
+            except (ValueError, TypeError, IndexError):
+                raw = args[0] if args else ""
+                raise _err("R4003", f"Cannot convert '{raw}' to adad (integer).")
+
+        if name in ("ashariya", "ashariya_banao"):
+            try:
+                return float(args[0])
+            except (ValueError, TypeError, IndexError):
+                raw = args[0] if args else ""
+                raise _err("R4003", f"Cannot convert '{raw}' to ashariya (float).")
+
+        if name in ("matn", "matn_banao"):
+            return format_print_value(args[0]) if args else ""
+
+        if name in ("bool", "bool_banao"):
+            return bool(args[0]) if args else False
+
+        if name in ("jodo", "shamil"):
+            if len(args) < 2 or not isinstance(args[0], list):
+                raise _err("R4003", "First argument of jodo() must be a fehrist (list).")
+            args[0].append(args[1])
+            return None
+
+        if name in ("qism", "qisam"):
+            v = args[0] if args else None
+            if v is None:
+                return "khaali"
+            if isinstance(v, bool):
+                return "bool"
+            if isinstance(v, int):
+                return "adad"
+            if isinstance(v, float):
+                return "ashariya"
+            if isinstance(v, str):
+                return "matn"
+            if isinstance(v, list):
+                return "fehrist"
+            return "unknown"
+
+        if name == "lo":
+            prompt_str = format_print_value(args[0]) if (args and args[0] is not None) else ""
+            if prompt_str:
+                self.output.append(prompt_str)
+            if self.input_provider is not None:
+                return str(self.input_provider(prompt_str))
+            if self._input_cursor < len(self.inputs):
+                val = str(self.inputs[self._input_cursor])
+                self._input_cursor += 1
+                return val
+            return ""
+
+        raise _err("R4002", f"Unknown built-in '{name}'.")
 
     def _exec_print(self, instr: BytecodeInstruction) -> None:
         val = self.stack.pop(instruction_index=instr.index, line=instr.line, column=instr.column)

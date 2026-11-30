@@ -80,11 +80,12 @@ AGREE = {
     "function_params": "kaam sq(x):\n    wapas x * x\ndikhao(sq(4))\n",
     "recursion_factorial": "kaam fact(n: adad) -> adad:\n    agar n <= 1:\n        wapas 1\n    wapas n * fact(n - 1)\ndikhao(fact(5))\n",
     "recursion_fibonacci": "kaam fib(n: adad) -> adad:\n    agar n <= 1:\n        wapas n\n    wapas fib(n - 1) + fib(n - 2)\ndikhao(fib(7))\n",
+    "builtins": 'dikhao(lambai("abcd"))\ndikhao(qisam(42), qisam(3.14), qisam("hi"), qisam(sach), qisam(khaali))\ndikhao(adad("42") + 1, ashariya("3.5"), matn(99), bool(0))\n',
+    "builtins_range": "rakho r = range(1, 5)\ndikhao(lambai(r), qisam(r))\n",
 }
 
 KNOWN_GAPS = {  # name -> (program, why the VM back end differs)
     "lists": ("rakho l = [10, 20]\ndikhao(l[1])\n", "list literals/indexing are emitted as text, not opcodes"),
-    "builtins": ('dikhao(lambai("abcd"))\n', "VM has no builtin function table (lambai, range, ...)"),
     "for_loop": ("rakho t = 0\nhar x mein [1, 2, 3]:\n    t += x\ndikhao(t)\n", "needs lists + lambai in the VM"),
 }
 
@@ -175,3 +176,26 @@ def test_vm_respects_max_call_depth():
     m = NeuroVM(bc)
     m.run()
     assert m.diagnostics and m.diagnostics[0].code == "R6009"
+
+
+def test_vm_builtins_range_cap_and_lo_input_provider():
+    src_cap = "rakho r = range(2000000)\n"
+    ast, sa = _front(src_cap)
+    ires = NeuroLangInterpreter(ast, record_trace=False).run()
+    assert not ires.success and ires.error_code == "R4005"
+
+    raw = IRGenerator(ast, symbol_table=sa.symbol_table).generate()
+    bc, _ = NeuroVMCodeGenerator(raw).generate()
+    m = NeuroVM(bc)
+    m.run()
+    assert m.diagnostics and m.diagnostics[0].code == "R4005"
+
+    src_lo = 'rakho x = lo("Name:")\ndikhao("Hi " + x)\n'
+    ast2, sa2 = _front(src_lo)
+    ires2 = NeuroLangInterpreter(ast2, input_provider=lambda p: "Ali", record_trace=False).run()
+    raw2 = IRGenerator(ast2, symbol_table=sa2.symbol_table).generate()
+    bc2, _ = NeuroVMCodeGenerator(raw2).generate()
+    m2 = NeuroVM(bc2, input_provider=lambda p: "Ali")
+    m2.run()
+    assert not m2.diagnostics
+    assert m2.output == ires2.output == ["Name:", "Hi Ali"]
