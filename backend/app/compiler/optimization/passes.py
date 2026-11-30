@@ -388,15 +388,9 @@ class AlgebraicSimplificationPass(OptimizationPass):
 
                 simplified_val: Optional[str] = None
 
-                # Identity: x + 0 -> x, 0 + x -> x (only integer 0 preserves both int and float types)
-                if op == "+":
-                    if op2 == "0":
-                        simplified_val = op1
-                    elif op1 == "0":
-                        simplified_val = op2
-
-                # Identity: x - 0 -> x (only integer 0 preserves both int and float types)
-                elif op == "-":
+                # Identity: x - 0 -> x (in IEEE-754, (-0.0) - 0 == -0.0; x + 0 is left to
+                # ConstantFoldingPass because (-0.0) + 0 == +0.0)
+                if op == "-":
                     if op2 == "0":
                         simplified_val = op1
 
