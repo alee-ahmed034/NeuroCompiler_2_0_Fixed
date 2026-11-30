@@ -18,6 +18,7 @@ venv/
 .venv/
 *.egg-info/
 .pytest_cache/
+.hypothesis/
 
 # Environment files
 .env
