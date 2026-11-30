@@ -71,16 +71,19 @@ def _collect_samples() -> List[Tuple[str, str, Optional[Dict[str, str]], Optiona
         add(f"frontend/src/features/learning/LearningCenterPage.tsx::{sid}.starterCode", _unescape_js_str(m.group(2)))
         add(f"frontend/src/features/learning/LearningCenterPage.tsx::{sid}.solutionCode", _unescape_js_str(m.group(3)))
 
-    # 4. README.md
-    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    nl_kw_re = re.compile(r"\b(rakho|kaam|dikhao|agar|jabtak|har|shamil|wapas)\b")
-    for idx, m in enumerate(re.finditer(r"```([^\n]*)\n(.*?)```", readme_text, re.S), 1):
-        lang = m.group(1).strip().lower()
-        body = m.group(2)
-        if lang in ("neurolang", "nl") or (lang in ("", "python", "text") and nl_kw_re.search(body)):
-            if "::=" in body or "<condition>" in body or "<expr>" in body:
-                continue
-            add(f"README.md#block{idx}", body)
+    # 4. docs/*.md and README.md
+    md_files = sorted((REPO_ROOT / "docs").glob("*.md")) + [REPO_ROOT / "README.md"]
+    nl_kw_re = re.compile(r"\b(rakho|dikhao|kaam)\b")
+    for md_path in md_files:
+        md_text = md_path.read_text(encoding="utf-8")
+        rel = md_path.relative_to(REPO_ROOT).as_posix()
+        for idx, m in enumerate(re.finditer(r"```([^\r\n]*)\r?\n(.*?)```", md_text, re.S), 1):
+            lang = m.group(1).strip().lower()
+            body = m.group(2)
+            if lang in ("neurolang", "nl") or nl_kw_re.search(body):
+                if "::=" in body or "<condition>" in body or "<expr>" in body:
+                    continue
+                add(f"{rel}#block{idx}", body)
 
     return samples
 
