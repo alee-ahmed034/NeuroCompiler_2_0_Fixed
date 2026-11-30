@@ -18,13 +18,11 @@ class VMErrorCode(str, Enum):
     CALL_STACK_OVERFLOW = "R6009"        # Call frame recursion depth exceeded maximum limit
 
 
-# Explicit mapping from NeuroVM R6xxx codes to canonical NeuroLang R4xxx runtime codes
+# Explicit 1-to-1 mapping from NeuroVM R6xxx codes to canonical NeuroLang R4xxx runtime codes
 VM_TO_RUNTIME_ERROR_CODE: Dict[str, str] = {
     VMErrorCode.DIVISION_BY_ZERO.value: "R4001",
     VMErrorCode.UNDEFINED_VARIABLE.value: "R4002",
-    VMErrorCode.INVALID_FUNCTION_CALL.value: "R4002",
     VMErrorCode.EXECUTION_LIMIT_EXCEEDED.value: "R4005",
-    VMErrorCode.CALL_STACK_OVERFLOW.value: "R4005",
 }
 
 

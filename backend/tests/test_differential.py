@@ -13,7 +13,7 @@ from app.compiler.optimization import IROptimizer, OptimizationLevel
 from app.compiler.codegen import NeuroVMCodeGenerator
 from app.compiler.interpreter import NeuroLangInterpreter
 from app.compiler.vm import NeuroVM
-from app.compiler.vm.errors import canonical_runtime_error_code
+from app.compiler.vm.errors import VM_TO_RUNTIME_ERROR_CODE, canonical_runtime_error_code
 
 LEVELS = [OptimizationLevel.O0, OptimizationLevel.O1, OptimizationLevel.O2]
 
@@ -133,3 +133,7 @@ def test_engines_agree_on_error_codes(name, level):
     assert m.diagnostics, f"Expected VM diagnostic for {name} at {level.value}"
     vm_canonical = canonical_runtime_error_code(m.diagnostics[0].code)
     assert vm_canonical == ires.error_code == expected_code
+
+
+def test_vm_to_runtime_error_code_is_one_to_one():
+    assert len(VM_TO_RUNTIME_ERROR_CODE) == len(set(VM_TO_RUNTIME_ERROR_CODE.values()))
