@@ -453,11 +453,8 @@ class NeuroVM:
                     context="divisor:0",
                 )
             )
-        if isinstance(a, int) and isinstance(b, int) and not isinstance(a, bool) and not isinstance(b, bool):
-            # C-style remainder
-            res = int(a - int(a / b) * b)
-        else:
-            res = math.fmod(a, b)
+        # D3: floor modulo semantics everywhere (-7 % 3 == 2), matching interpreter & optimizer
+        res = a % b
         self.stack.push(res)
         self.ip += 1
 

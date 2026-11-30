@@ -57,6 +57,7 @@ AGREE = {
     "nested_loops": "rakho t = 0\nrakho i = 0\njabtak i < 3:\n    rakho j = 0\n    jabtak j < 3:\n        t += 1\n        j += 1\n    i += 1\ndikhao(t)\n",
     "true_division": "dikhao(7 / 2)\ndikhao(10 / 2)\n",
     "floor_division": "dikhao(7 // 2)\ndikhao(-7 // 2)\n",
+    "negative_modulo": "dikhao(-7 % 3)\ndikhao(7 % -3)\ndikhao(-7 % -3)\n",
 }
 
 KNOWN_GAPS = {  # name -> (program, why the VM back end differs)
@@ -64,7 +65,6 @@ KNOWN_GAPS = {  # name -> (program, why the VM back end differs)
     "lists": ("rakho l = [10, 20]\ndikhao(l[1])\n", "list literals/indexing are emitted as text, not opcodes"),
     "builtins": ('dikhao(lambai("abcd"))\n', "VM has no builtin function table (lambai, range, ...)"),
     "for_loop": ("rakho t = 0\nhar x mein [1, 2, 3]:\n    t += x\ndikhao(t)\n", "needs lists + lambai in the VM"),
-    "negative_modulo_O0": ("dikhao(-7 % 3)\n", "VM uses C-style remainder (-1); interpreter/folder use floor modulo (2). At O2 the folder hides it, so O0 vs O2 give different answers"),
     "multi_arg_print": ('dikhao(1, 2, "x")\n', "VM prints each argument on its own line"),
     "main_autorun": ('kaam main():\n    dikhao("hi")\n', "VM auto-runs main(); interpreter only defines it"),
     "float_times_zero": ("rakho x = 2.5\ndikhao(x * 0)\n", "algebraic simplifier rewrites to int 0, losing the float type"),
