@@ -204,7 +204,10 @@ export const ErrorAnalysisPage: React.FC = () => {
                       {currentDiag.column !== undefined ? `, column ${currentDiag.column}` : ''}
                     </p>
                   </div>
-                  <StatusBadge status={currentDiag.severity.toUpperCase()} variant="error" />
+                  <StatusBadge
+                    status={currentDiag.severity.toUpperCase()}
+                    variant={currentDiag.severity === 'warning' ? 'warning' : currentDiag.severity === 'info' ? 'info' : 'error'}
+                  />
                 </div>
 
                 {/* Compiler Diagnostic Output Box */}
