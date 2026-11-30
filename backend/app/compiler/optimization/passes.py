@@ -1,5 +1,6 @@
 """Modular IR Optimization Passes for NeuroLang Three-Address Code."""
 
+import math
 from typing import List, Tuple, Optional, Any, Dict, Set
 from app.compiler.ir.instruction import IRInstruction, IROpcode
 from app.compiler.optimization.basic_block import BasicBlock, BasicBlockBuilder
@@ -23,19 +24,18 @@ def is_constant(val: Optional[str]) -> bool:
 
 
 def is_numeric_constant(val: Optional[str]) -> bool:
-    """Check if an operand is an integer or floating-point literal."""
+    """Check if an operand is a finite integer or floating-point literal."""
     if not val:
         return False
     try:
-        float(val)
-        return True
+        return math.isfinite(float(val))
     except ValueError:
         return False
 
 
 def parse_numeric(val: str) -> Tuple[Any, bool]:
     """Parse numeric string into int or float. Returns (value, is_float)."""
-    if "." in val:
+    if "." in val or "e" in val.lower():
         return float(val), True
     return int(val), False
 
@@ -136,6 +136,21 @@ class ConstantFoldingPass(OptimizationPass):
                 return "true" if (b1 != b2) else "false"
             return None
 
+        # String operations (concatenation and equality)
+        if (
+            len(op1_str) >= 2 and op1_str.startswith('"') and op1_str.endswith('"')
+            and len(op2_str) >= 2 and op2_str.startswith('"') and op2_str.endswith('"')
+        ):
+            s1 = op1_str[1:-1]
+            s2 = op2_str[1:-1]
+            if op == "+":
+                return f'"{s1 + s2}"'
+            if op == "==":
+                return "true" if s1 == s2 else "false"
+            if op == "!=":
+                return "true" if s1 != s2 else "false"
+            return None
+
         # Numeric operations
         if is_numeric_constant(op1_str) and is_numeric_constant(op2_str):
             v1, is_f1 = parse_numeric(op1_str)
@@ -146,26 +161,26 @@ class ConstantFoldingPass(OptimizationPass):
                 # Arithmetic
                 if op == "+":
                     res = v1 + v2
-                    return str(float(res)) if is_float_res else str(int(res))
                 elif op == "-":
                     res = v1 - v2
-                    return str(float(res)) if is_float_res else str(int(res))
                 elif op == "*":
+                    # Do not fold huge integer multiplications at compile time
+                    if not is_float_res and (abs(v1) > 10**18 or abs(v2) > 10**18):
+                        return None
                     res = v1 * v2
-                    return str(float(res)) if is_float_res else str(int(res))
                 elif op == "/":
                     if v2 == 0:
                         return None  # Safety: do not fold division by zero!
-                    return str(float(v1 / v2))
+                    res = float(v1 / v2)
+                    return str(res) if math.isfinite(res) else None
                 elif op == "//":
                     if v2 == 0:
-                        return None
+                        return None  # Safety: leave division by zero for runtime
                     res = v1 // v2
-                    return str(float(res)) if is_float_res else str(int(res))
                 elif op == "%":
-                    if v2 == 0 or is_float_res:
-                        return None  # Modulo by zero or float modulo unsupported
-                    return str(int(v1 % v2))
+                    if v2 == 0:
+                        return None  # Safety: leave modulo by zero for runtime
+                    res = v1 % v2
 
                 # Relational & Equality
                 elif op == "==":
@@ -180,7 +195,14 @@ class ConstantFoldingPass(OptimizationPass):
                     return "true" if v1 > v2 else "false"
                 elif op == ">=":
                     return "true" if v1 >= v2 else "false"
-            except Exception:
+                else:
+                    return None
+
+                if is_float_res:
+                    fres = float(res)
+                    return str(fres) if math.isfinite(fres) else None
+                return str(int(res))
+            except (OverflowError, ZeroDivisionError, ValueError):
                 return None
 
         return None
@@ -366,28 +388,33 @@ class AlgebraicSimplificationPass(OptimizationPass):
 
                 simplified_val: Optional[str] = None
 
-                # Identity: x + 0 -> x, 0 + x -> x
+                # Identity: x + 0 -> x, 0 + x -> x (only integer 0 preserves both int and float types)
                 if op == "+":
-                    if op2 in ("0", "0.0"):
+                    if op2 == "0":
                         simplified_val = op1
-                    elif op1 in ("0", "0.0"):
+                    elif op1 == "0":
                         simplified_val = op2
 
-                # Identity: x - 0 -> x, x - x -> 0
+                # Identity: x - 0 -> x (only integer 0 preserves both int and float types)
                 elif op == "-":
-                    if op2 in ("0", "0.0"):
+                    if op2 == "0":
                         simplified_val = op1
-                    elif op1 == op2 and not is_constant(op1):
-                        simplified_val = "0"
 
-                # Identity: x * 1 -> x, 1 * x -> x, x * 0 -> 0, 0 * x -> 0
+                # Identity: x * 1 -> x, 1 * x -> x; x * 0 preserves float type ("0.0")
                 elif op == "*":
-                    if op2 in ("1", "1.0"):
+                    if op2 == "1":
                         simplified_val = op1
-                    elif op1 in ("1", "1.0"):
+                    elif op1 == "1":
                         simplified_val = op2
                     elif op2 in ("0", "0.0") or op1 in ("0", "0.0"):
-                        simplified_val = "0"
+                        is_f1 = is_numeric_constant(op1) and parse_numeric(op1)[1]
+                        is_f2 = is_numeric_constant(op2) and parse_numeric(op2)[1]
+                        if is_f1 or is_f2:
+                            simplified_val = "0.0"
+                        elif is_numeric_constant(op1) and is_numeric_constant(op2):
+                            simplified_val = "0"
+                        # If one side is a non-constant variable, do not simplify to "0"
+                        # because it may be an ashariya (float) at runtime.
 
                 # Boolean identities:
                 elif op == "&&":
