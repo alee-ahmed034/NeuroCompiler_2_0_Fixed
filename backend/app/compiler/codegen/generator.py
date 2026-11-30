@@ -331,6 +331,8 @@ class NeuroVMCodeGenerator:
             )
             if ir.metadata:
                 bc_instr.metadata.update(ir.metadata)
+            if ir.params is not None:
+                bc_instr.params = list(ir.params)
 
         # 9. Function Exit
         elif op == IROpcode.FUNCTION_END:

@@ -77,10 +77,12 @@ AGREE = {
     "early_return_while_nested": "kaam first_pair() -> adad:\n    rakho i = 1\n    jabtak i <= 5:\n        rakho j = 1\n        jabtak j <= 5:\n            agar i + j == 7:\n                wapas i * 10 + j\n            j += 1\n        i += 1\n    wapas 0\ndikhao(first_pair())\n",
     "main_autorun": 'kaam main():\n    dikhao("hi")\n',
     "multi_arg_print": 'dikhao(1, 2, "x")\ndikhao()\n',
+    "function_params": "kaam sq(x):\n    wapas x * x\ndikhao(sq(4))\n",
+    "recursion_factorial": "kaam fact(n: adad) -> adad:\n    agar n <= 1:\n        wapas 1\n    wapas n * fact(n - 1)\ndikhao(fact(5))\n",
+    "recursion_fibonacci": "kaam fib(n: adad) -> adad:\n    agar n <= 1:\n        wapas n\n    wapas fib(n - 1) + fib(n - 2)\ndikhao(fib(7))\n",
 }
 
 KNOWN_GAPS = {  # name -> (program, why the VM back end differs)
-    "function_params": ("kaam sq(x):\n    wapas x * x\ndikhao(sq(4))\n", "IR FUNC_BEGIN carries no parameter list; VM cannot bind args"),
     "lists": ("rakho l = [10, 20]\ndikhao(l[1])\n", "list literals/indexing are emitted as text, not opcodes"),
     "builtins": ('dikhao(lambai("abcd"))\n', "VM has no builtin function table (lambai, range, ...)"),
     "for_loop": ("rakho t = 0\nhar x mein [1, 2, 3]:\n    t += x\ndikhao(t)\n", "needs lists + lambai in the VM"),
@@ -137,3 +139,39 @@ def test_engines_agree_on_error_codes(name, level):
 
 def test_vm_to_runtime_error_code_is_one_to_one():
     assert len(VM_TO_RUNTIME_ERROR_CODE) == len(set(VM_TO_RUNTIME_ERROR_CODE.values()))
+
+
+def test_vm_wrong_arg_count_is_clean_error():
+    from app.compiler.codegen.instruction import BytecodeInstruction
+    from app.compiler.codegen.opcode import NeuroVMOpcode
+
+    bc = [
+        BytecodeInstruction(index=1, opcode=NeuroVMOpcode.FUNC_BEGIN, operand="f", params=["a", "b"]),
+        BytecodeInstruction(index=2, opcode=NeuroVMOpcode.PUSH_CONST, operand="1"),
+        BytecodeInstruction(index=3, opcode=NeuroVMOpcode.RETURN),
+        BytecodeInstruction(index=4, opcode=NeuroVMOpcode.FUNC_END, operand="f"),
+        BytecodeInstruction(index=5, opcode=NeuroVMOpcode.FUNC_BEGIN, operand="main", metadata={"is_toplevel": True}),
+        BytecodeInstruction(index=6, opcode=NeuroVMOpcode.PUSH_CONST, operand="10"),
+        BytecodeInstruction(index=7, opcode=NeuroVMOpcode.PARAM),
+        BytecodeInstruction(index=8, opcode=NeuroVMOpcode.CALL, operand="f, 1"),
+        BytecodeInstruction(index=9, opcode=NeuroVMOpcode.FUNC_END, operand="main", metadata={"is_toplevel": True}),
+    ]
+    m = NeuroVM(bc)
+    m.run()
+    assert m.diagnostics and m.diagnostics[0].code == "R6005"
+
+
+def test_vm_respects_max_call_depth():
+    src = (
+        "kaam rec(n: adad) -> adad:\n"
+        "    agar n <= 0:\n"
+        "        wapas 0\n"
+        "    wapas rec(n - 1)\n"
+        "dikhao(rec(251))\n"
+    )
+    ast, sa = _front(src)
+    raw = IRGenerator(ast, symbol_table=sa.symbol_table).generate()
+    bc, _ = NeuroVMCodeGenerator(raw).generate()
+    m = NeuroVM(bc)
+    m.run()
+    assert m.diagnostics and m.diagnostics[0].code == "R6009"

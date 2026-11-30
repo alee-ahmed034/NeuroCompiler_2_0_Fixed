@@ -131,6 +131,7 @@ class IROptimizer:
                 line=i.line,
                 column=i.column,
                 metadata=i.metadata.copy() if i.metadata else {},
+                params=list(i.params) if i.params is not None else None,
             )
             for i in instructions
         ]

@@ -64,6 +64,7 @@ class IRGenerator:
         label: Optional[str] = None,
         line: Optional[int] = None,
         column: Optional[int] = None,
+        params: Optional[List[str]] = None,
     ) -> IRInstruction:
         self._instruction_id += 1
         instr = IRInstruction(
@@ -76,6 +77,7 @@ class IRGenerator:
             label=label,
             line=line,
             column=column,
+            params=params,
         )
         self.instructions.append(instr)
         return instr
@@ -108,7 +110,14 @@ class IRGenerator:
         return self.instructions
 
     def _translate_function(self, func: FunctionDeclaration) -> None:
-        self._emit(IROpcode.FUNCTION_BEGIN, label=func.name, line=func.line, column=func.column)
+        param_names = [p.name for p in func.parameters]
+        self._emit(
+            IROpcode.FUNCTION_BEGIN,
+            label=func.name,
+            line=func.line,
+            column=func.column,
+            params=param_names,
+        )
         if func.body is not None:
             for s in func.body.statements:
                 self._translate_statement(s)

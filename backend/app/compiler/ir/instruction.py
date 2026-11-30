@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 
 class IROpcode(str, Enum):
@@ -35,6 +35,7 @@ class IRInstruction:
     line: Optional[int] = None
     column: Optional[int] = None
     metadata: Optional[Dict[str, Any]] = None
+    params: Optional[List[str]] = None
 
     def to_tac(self) -> str:
         """Render the instruction in human-readable Three-Address Code (TAC) string format."""

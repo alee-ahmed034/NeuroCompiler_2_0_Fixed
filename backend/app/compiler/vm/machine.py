@@ -6,6 +6,7 @@ from enum import Enum
 from typing import List, Dict, Any, Optional, Set, Tuple
 from dataclasses import dataclass, field
 
+from app.core.config import settings
 from app.compiler.codegen.opcode import NeuroVMOpcode
 from app.compiler.codegen.instruction import BytecodeInstruction
 from app.compiler.vm.errors import VMDiagnostic, VMErrorCode, VMRuntimeError
@@ -92,21 +93,23 @@ class NeuroVM:
     def __init__(
         self,
         instructions: List[BytecodeInstruction],
-        max_steps: int = 100000,
+        max_steps: Optional[int] = None,
         trace_enabled: bool = False,
         max_trace_steps: int = 1000,
-        max_call_depth: int = 1000,
+        max_call_depth: Optional[int] = None,
     ):
         self.instructions: List[BytecodeInstruction] = instructions
         self.ip: int = 0
         self.stack: OperandStack = OperandStack()
-        self.memory: MemoryManager = MemoryManager(max_call_depth=max_call_depth)
+        resolved_depth = settings.MAX_CALL_DEPTH if max_call_depth is None else max_call_depth
+        resolved_steps = settings.MAX_EXECUTION_STEPS if max_steps is None else max_steps
+        self.memory: MemoryManager = MemoryManager(max_call_depth=resolved_depth)
         self.output: List[str] = []
         self._print_buffer: List[str] = []
         self.diagnostics: List[VMDiagnostic] = []
         self.status: VMStatus = VMStatus.NOT_STARTED
         self.step_count: int = 0
-        self.max_steps: int = max_steps
+        self.max_steps: int = resolved_steps
         self.trace_enabled: bool = trace_enabled
         self.max_trace_steps: int = max_trace_steps
         self.trace: List[VMTraceStep] = []
@@ -126,17 +129,18 @@ class NeuroVM:
                 self.label_map[instr.operand] = idx
 
         # Function boundaries mapping
-        open_funcs: List[Tuple[str, int, bool]] = []
+        open_funcs: List[Tuple[str, int, bool, List[str]]] = []
         for idx, instr in enumerate(self.instructions):
             if instr.opcode == NeuroVMOpcode.FUNC_BEGIN and instr.operand:
                 is_top = bool(instr.metadata.get("is_toplevel"))
-                open_funcs.append((instr.operand, idx, is_top))
+                params = list(instr.params) if instr.params else []
+                open_funcs.append((instr.operand, idx, is_top, params))
             elif instr.opcode == NeuroVMOpcode.FUNC_END and instr.operand:
                 fname = instr.operand
                 for pos in range(len(open_funcs) - 1, -1, -1):
                     if open_funcs[pos][0] == fname:
-                        _, entry_idx, is_top = open_funcs.pop(pos)
-                        info = {"entry_ip": entry_idx, "end_ip": idx}
+                        _, entry_idx, is_top, params = open_funcs.pop(pos)
+                        info = {"entry_ip": entry_idx, "end_ip": idx, "params": params}
                         if is_top:
                             self.toplevel_entry = info
                         else:
@@ -649,12 +653,25 @@ class NeuroVM:
                 )
             )
 
+        expected_params = self.func_map[func_name].get("params", [])
+        if arg_count != len(expected_params):
+            raise VMRuntimeError(
+                VMDiagnostic(
+                    code=VMErrorCode.INVALID_FUNCTION_CALL.value,
+                    message=f"Function '{func_name}' expected {len(expected_params)} arguments, got {arg_count}",
+                    instruction_index=instr.index,
+                    line=instr.line,
+                    column=instr.column,
+                    context=f"expected:{len(expected_params)},actual:{arg_count}",
+                )
+            )
+
         call_args = pending[-arg_count:] if arg_count > 0 else []
         if arg_count > 0:
             del pending[-arg_count:]
 
-        # Enter new activation frame
-        self.memory.enter_frame(
+        # Enter new activation frame and bind arguments to parameter names
+        new_frame = self.memory.enter_frame(
             func_name=func_name,
             return_ip=self.ip + 1,
             args=call_args,
@@ -663,6 +680,8 @@ class NeuroVM:
             line=instr.line,
             column=instr.column,
         )
+        for pname, pval in zip(expected_params, call_args):
+            new_frame.variables[pname] = pval
         # Transfer control to callee's first instruction following FUNC_BEGIN
         self.ip = self.func_map[func_name]["entry_ip"] + 1
 

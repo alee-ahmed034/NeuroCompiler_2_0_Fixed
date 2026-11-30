@@ -1,7 +1,7 @@
 """NeuroVM Bytecode Instruction representation."""
 
 from dataclasses import dataclass, field
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from app.compiler.codegen.opcode import NeuroVMOpcode
 
 
@@ -16,6 +16,7 @@ class BytecodeInstruction:
     column: Optional[int] = None
     comment: Optional[str] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
+    params: Optional[List[str]] = None
 
     def to_asm(self) -> str:
         """Render the instruction in clean NeuroVM assembly format."""

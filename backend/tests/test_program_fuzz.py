@@ -125,7 +125,6 @@ def test_hypothesis_generated_programs_without_params(src: str):
         assert res_i == res_v == o0_i, f"{lvl.value} mismatch:\n{src}\ninterp={res_i}, vm={res_v}, o0={o0_i}"
 
 
-@pytest.mark.xfail(strict=True, reason="VM lacks function_params (Phase 3c)")
 @given(src=program_with_params_strategy())
 @settings(max_examples=50, deadline=None)
 def test_hypothesis_generated_programs_with_function_params(src: str):
