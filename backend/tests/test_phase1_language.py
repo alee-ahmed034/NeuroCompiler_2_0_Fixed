@@ -376,10 +376,58 @@ def test_verify_depth_240_non_interactive_and_interactive_via_api():
     assert d3["execution_status"] == "completed", d3
     assert d3["program_output"] == ["go:", "0"]
 
+    import threading
+    assert threading.stack_size() == 64 * 1024 * 1024
+
+
+def test_verify_depth_251_gives_r4005_non_interactive_and_interactive():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+
+    src_non_interactive = (
+        "kaam rec(n: adad) -> adad:\n"
+        "    agar n <= 0:\n"
+        "        wapas 0\n"
+        "    wapas rec(n - 1)\n"
+        "dikhao(rec(251))\n"
+    )
+    r1 = client.post("/api/v1/vm/execute", json={"source_code": src_non_interactive})
+    assert r1.status_code == 200, r1.text
+    d1 = r1.json()
+    assert d1["execution_status"] == "limit_exceeded", d1
+    rt1 = d1["diagnostics"]["runtime_diagnostics"]
+    assert any(e["code"] == "R4005" for e in rt1), rt1
+
+    src_interactive = (
+        "kaam rec(n: adad) -> adad:\n"
+        "    agar n <= 0:\n"
+        "        wapas 0\n"
+        "    wapas rec(n - 1)\n"
+        'rakho k = lo("go:")\n'
+        "dikhao(rec(251))\n"
+    )
+    r2 = client.post("/api/v1/vm/execute", json={"source_code": src_interactive, "interactive": True})
+    assert r2.status_code == 200, r2.text
+    d2 = r2.json()
+    assert d2["execution_status"] == "waiting_for_input", d2
+    sid = d2["session_id"]
+
+    r3 = client.post("/api/v1/vm/input", json={"session_id": sid, "value": "ok"})
+    assert r3.status_code == 200, r3.text
+    d3 = r3.json()
+    assert d3["execution_status"] == "limit_exceeded", d3
+    rt3 = d3["diagnostics"]["runtime_diagnostics"]
+    assert any(e["code"] == "R4005" for e in rt3), rt3
+
 
 @pytest.mark.parametrize("level", [OptimizationLevel.O0, OptimizationLevel.O1, OptimizationLevel.O2])
 @pytest.mark.parametrize("expr", ["7 // 0", "7 / 0"])
 def test_verify_div_by_zero_no_compiler_crash(level, expr):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
     src = f"dikhao({expr})\n"
     res = _run_interp(src)
     assert not res.success
@@ -387,6 +435,14 @@ def test_verify_div_by_zero_no_compiler_crash(level, expr):
 
     m = _run_vm(src, level)
     assert any(d.code == "R6001" for d in m.diagnostics)
+
+    client = TestClient(app)
+    r = client.post("/api/v1/vm/execute", json={"source_code": src, "optimization_level": level.value})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["compilation_success"] is True
+    assert data["execution_status"] == "runtime_error"
+    assert any(e["code"] == "R4001" for e in data["diagnostics"]["runtime_diagnostics"])
 
 
 def test_verify_negative_floor_div_interpreter_folder_vm():
@@ -418,11 +474,18 @@ def test_verify_call_before_global_declared_is_clean_runtime_error():
 
 
 def test_verify_lexer_recovery_at_sign():
-    toks, errs = Lexer("@x = 5\n").tokenize()
+    src = "@x = 5\nrakho y = 10\ndikhao(y)\n"
+    toks, errs = Lexer(src).tokenize()
     assert len(errs) == 1
     assert errs[0].lexeme == "@"
     lexemes = [t.lexeme for t in toks if t.type == TokenType.IDENTIFIER or t.type == TokenType.INTEGER_LITERAL]
     assert "x" in lexemes and "5" in lexemes
+    assert "y" in lexemes and "10" in lexemes
+
+    ast, parse_errs = Parser(toks).parse()
+    assert any(
+        getattr(s, "name", None) == "y" for s in ast.statements
+    ), f"Expected 'rakho y = 10' to parse after @x = 5, got {ast.statements}, parse_errs={parse_errs}"
 
 
 def test_verify_warnings_do_not_block_compile_and_return_warning_severity():
