@@ -99,7 +99,9 @@ class InteractiveExecutionSession:
 
 _SESSIONS: Dict[str, InteractiveExecutionSession] = {}
 _SESSIONS_LOCK = threading.Lock()
-MAX_ACTIVE_SESSIONS = 20
+# threading.stack_size(64 MB) is process-global, so cap concurrent interactive
+# session threads to bound virtual stack reservation (16 * 64 MB = 1 GB max).
+MAX_ACTIVE_SESSIONS = 16
 SESSION_MAX_AGE_SECONDS = 600.0
 
 
@@ -441,6 +443,9 @@ async def execute_program(request: VMExecuteRequest) -> VMExecuteResponse:
                 session.wait_for_state_event.set()
 
         # Windows default thread stack is 1 MB, which can overflow on deep NeuroLang recursion.
+        # NOTE: threading.stack_size() is process-global and affects all subsequently
+        # created threads (including asyncio.to_thread pool workers), which is why
+        # MAX_ACTIVE_SESSIONS is capped at 16.
         try:
             threading.stack_size(64 * 1024 * 1024)
         except (ValueError, RuntimeError):
