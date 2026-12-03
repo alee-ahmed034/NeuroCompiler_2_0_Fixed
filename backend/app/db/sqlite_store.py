@@ -7,10 +7,12 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
 
-DB_FILE = os.environ.get(
-    "NEUROCOMPILER_DB_PATH",
-    os.path.join(os.path.dirname(__file__), "..", "..", "neurocompiler.db")
+_DEFAULT_DB_PATH = (
+    "/tmp/neurocompiler.db"
+    if os.environ.get("VERCEL")
+    else os.path.join(os.path.dirname(__file__), "..", "..", "neurocompiler.db")
 )
+DB_FILE = os.environ.get("NEUROCOMPILER_DB_PATH", _DEFAULT_DB_PATH)
 
 
 @contextmanager

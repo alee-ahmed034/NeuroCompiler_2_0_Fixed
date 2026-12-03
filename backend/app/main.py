@@ -13,10 +13,11 @@ app = FastAPI(
     openapi_url="/openapi.json",
 )
 
-# Configure CORS for local development (e.g. Vite frontend)
+# Configure CORS for local development and deployed frontends (e.g. Vercel)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,
+    allow_origin_regex=settings.BACKEND_CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

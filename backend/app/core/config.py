@@ -24,7 +24,9 @@ class Settings(BaseSettings):
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:3000",
+        "https://neuro-compiler-2-0-fixed.vercel.app",
     ]
+    BACKEND_CORS_ORIGIN_REGEX: str = r"https://.*\.vercel\.app"
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod

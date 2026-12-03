@@ -1,6 +1,7 @@
 import React from 'react';
 import { Cpu, Terminal, BookOpen, Layers } from 'lucide-react';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { apiClient } from '../services/api';
 import type { UseHealthCheckResult } from '../hooks/useHealthCheck';
 
 interface MainLayoutProps {
@@ -53,7 +54,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children, health }) => {
             </div>
 
             <a
-              href="http://127.0.0.1:8000/docs"
+              href={`${apiClient.getBaseUrl()}/docs`}
               target="_blank"
               rel="noreferrer"
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors"
